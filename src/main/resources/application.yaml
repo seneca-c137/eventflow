@@ -14,3 +14,7 @@ spring:
         concurrency: 4
         prefetch: 1
         acknowledge-mode: auto
+
+eventflow:
+  messaging:
+    poll-ms: 100

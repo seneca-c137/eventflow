@@ -5,8 +5,12 @@ import { Counter, Trend } from 'k6/metrics';
 
 const url = (__ENV.BASE_URL || 'http://localhost:8080') + '/api/events';
 const run = __ENV.RUN_ID;
+const vus = Number(__ENV.VUS || 100);
 if (!run || !/^[A-Za-z0-9_-]+$/.test(run)) {
     throw new Error('Supply a unique RUN_ID containing letters, digits, underscores or hyphens.');
+}
+if (!Number.isInteger(vus) || vus < 1) {
+    throw new Error('VUS must be a positive integer.');
 }
 
 const accepted = new Counter('accepted_orders');
@@ -21,8 +25,7 @@ export const options = {
             rate: Number(__ENV.RATE || 20),
             timeUnit: '1s',
             duration: __ENV.DURATION || '60s',
-            preAllocatedVUs: 30,
-            maxVUs: 100,
+            preAllocatedVUs: vus,
             gracefulStop: '35s',
         },
     },
@@ -54,7 +57,11 @@ export default function () {
     if (!check(response, { admitted: r => r.status === 202 && r.json('eventId') === id })) {
         return;
     }
-    accepted.add(1);
+    if (__ENV.RECORD_ACCEPTED_IDS === 'true') {
+        accepted.add(1, { event_id: id });
+    } else {
+        accepted.add(1);
+    }
     let done = false;
     while (Date.now() - start < 25000) {
         sleep(0.25);
