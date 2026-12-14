@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: eventflow
+  rabbitmq:
+    host: 127.0.0.1
+    username: eventflow
+    password: eventflow_local
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        concurrency: 4
+        prefetch: 1
+        acknowledge-mode: auto
