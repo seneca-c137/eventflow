@@ -10,6 +10,17 @@ rate=${RATE:-20}
 vus=${VUS:-100}
 duration=${DURATION:-60s}
 pairs=${PAIRS:-3}
+workers=${WORKERS:-4}
+fixed_poll=${POLL_MS:-}
+
+if [[ ! "$workers" =~ ^[1-9][0-9]*$ ]]; then
+    printf 'WORKERS must be a positive integer.\n' >&2
+    exit 2
+fi
+if [[ -n "$fixed_poll" && ! "$fixed_poll" =~ ^[1-9][0-9]*$ ]]; then
+    printf 'POLL_MS must be a positive integer.\n' >&2
+    exit 2
+fi
 
 stop_app() {
     if [[ -n "$app_pid" ]]; then
@@ -49,7 +60,7 @@ jar=$(find target -maxdepth 1 -name 'eventflow-*.jar' -print)
 test -f "$jar"
 out="performance/$(date +%F)/publisher-polling-$(date +%s)-$$"
 mkdir -p "$out"
-printf 'run_id,poll_ms,accepted,completed,elapsed_s,completed_per_s,p95_ms,p99_ms,app_cpu_s,avg_app_cpu_pct,pg_commits,pg_rollbacks,pg_blks_read,pg_blks_hit,pg_tup_returned,pg_tup_inserted,pg_tup_updated\n' > "$out/summary.csv"
+printf 'run_id,poll_ms,workers,accepted,completed,elapsed_s,completed_per_s,p95_ms,p99_ms,app_cpu_s,avg_app_cpu_pct,pg_commits,pg_rollbacks,pg_blks_read,pg_blks_hit,pg_tup_returned,pg_tup_inserted,pg_tup_updated\n' > "$out/summary.csv"
 
 psql_local() {
     "${compose[@]}" exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U eventflow -d eventflow "$@"
@@ -101,13 +112,13 @@ SQL
 
 trial() {
     local poll=$1 run_id=$2
-    printf 'Running %s with %s ms publication delay\n' "$run_id" "$poll"
+    printf 'Running %s with %s workers and %s ms publication delay\n' "$run_id" "$workers" "$poll"
     SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:55432/eventflow \
     SPRING_DATASOURCE_USERNAME=eventflow SPRING_DATASOURCE_PASSWORD=eventflow_local \
     SPRING_RABBITMQ_HOST=127.0.0.1 SPRING_RABBITMQ_PORT=5672 \
     SPRING_RABBITMQ_USERNAME=eventflow SPRING_RABBITMQ_PASSWORD=eventflow_local \
     java -jar "$jar" --server.port="$port" --eventflow.messaging.enabled=true \
-        --eventflow.messaging.poll-ms="$poll" --spring.rabbitmq.listener.simple.concurrency=1 \
+        --eventflow.messaging.poll-ms="$poll" --spring.rabbitmq.listener.simple.concurrency="$workers" \
         --spring.rabbitmq.listener.simple.prefetch=1 > "$out/$run_id.app.log" 2>&1 &
     app_pid=$!
 
@@ -141,7 +152,7 @@ trial() {
         | if $n == 0 then error("No completion measurements") else
           [.[($n * 0.95 | ceil) - 1], .[($n * 0.99 | ceil) - 1]] | @csv end
     ' "$out/$run_id.jsonl")
-    printf '%s,%s,%s,%s,' "$run_id" "$poll" "$count" "$count" >> "$out/summary.csv"
+    printf '%s,%s,%s,%s,%s,' "$run_id" "$poll" "$workers" "$count" "$count" >> "$out/summary.csv"
     awk -v start="$start" -v end="$end" -v count="$count" -v percentiles="$percentiles" \
         -v ticks="$((cpu_after - cpu_before))" -v hz="$(getconf CLK_TCK)" '
         BEGIN {
@@ -161,7 +172,9 @@ printf 'Saving runs under %s\n' "$out"
 printf 'Workload: %s orders/s, %s preallocated VUs, %s per trial\n' "$rate" "$vus" "$duration"
 for ((pair=1; pair<=pairs; pair++)); do
     intervals=(500 100)
-    if (( pair % 2 == 0 )); then
+    if [[ -n "$fixed_poll" ]]; then
+        intervals=("$fixed_poll")
+    elif (( pair % 2 == 0 )); then
         intervals=(100 500)
     fi
     for poll in "${intervals[@]}"; do

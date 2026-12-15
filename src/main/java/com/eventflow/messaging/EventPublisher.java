@@ -24,10 +24,20 @@ public class EventPublisher {
     // Committed inbox rows double as the outbox until the broker confirms routing.
     @Scheduled(fixedDelayString = "${eventflow.messaging.poll-ms:500}")
     public void publishReadyOrders() throws InterruptedException, ExecutionException, TimeoutException {
-        for (String eventId : orders.readyIds()) {
+        for (var order : orders.readyOrders()) {
+            String eventId = order.eventId();
+            int priority = switch (order.priority()) {
+                case "LOW" -> 0;
+                case "NORMAL" -> 1;
+                case "HIGH" -> 2;
+                default -> throw new IllegalArgumentException(
+                        "Unexpected priority for event" + eventId + ":" + order.priority());
+            };
+
             var correlation = new CorrelationData();
             rabbit.convertAndSend(RabbitMQConfig.EXCHANGE, RabbitMQConfig.ROUTING_KEY, eventId, message -> {
                 message.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+                message.getMessageProperties().setPriority(priority);
                 return message;
             }, correlation);
 

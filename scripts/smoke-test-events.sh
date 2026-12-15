@@ -36,6 +36,7 @@ if [[ "$mode" != api ]]; then
     require_commands javac java timeout
     printf 'Compiling ReadyEventQueue and EventWorkers with Java 21...\n'
     javac --release 21 -d "$scratch" \
+        "$repo_dir/src/main/java/com/eventflow/queue/EventQueue.java" \
         "$repo_dir/src/main/java/com/eventflow/queue/ReadyEventQueue.java" \
         "$repo_dir/src/main/java/com/eventflow/executor/EventWorkers.java" \
         "$repo_dir/scripts/WorkerSmokeTest.java"

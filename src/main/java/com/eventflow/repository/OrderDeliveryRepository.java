@@ -4,25 +4,54 @@ import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.beans.factory.annotation.Value;
 
 @Repository
 public class OrderDeliveryRepository {
 
     private final JdbcTemplate jdbc;
+    private final int agingSeconds;
 
-    public OrderDeliveryRepository(JdbcTemplate jdbc) {
+    public OrderDeliveryRepository(JdbcTemplate jdbc,
+            @Value("${eventflow.messaging.aging-seconds:300}") int agingSeconds) {
+        if (agingSeconds < 1) {
+            throw new IllegalArgumentException("aging-second must be positive");
+        }
         this.jdbc = jdbc;
+        this.agingSeconds = agingSeconds;
     }
 
-    public List<String> readyIds() {
-        return jdbc.queryForList("""
-                SELECT event_id FROM event_inbox
-                WHERE event_type = 'ORDER_CREATED' AND status = 'PENDING'
-                  AND published_at IS NULL
-                  AND (available_at IS NULL OR available_at <= CURRENT_TIMESTAMP)
-                ORDER BY received_at, event_id
+    public record ReadyOrder(String eventId, String priority) {
+    }
+
+    public List<ReadyOrder> readyOrders() {
+        return jdbc.query("""
+                WITH ready AS (
+                    SELECT event_id, priority, received_at,
+                           GREATEST(received_at, available_at) AS ready_since
+                    FROM event_inbox
+                    WHERE event_type = 'ORDER_CREATED' AND status = 'PENDING'
+                      AND published_at IS NULL
+                      AND (available_at IS NULL OR available_at <= CURRENT_TIMESTAMP)
+                )
+                SELECT event_id, priority
+                FROM ready
+                ORDER BY CASE
+                             WHEN ready_since <= CURRENT_TIMESTAMP
+                                     - CAST(? AS integer) * INTERVAL '1 second'
+                             THEN ready_since
+                         END ASC NULLS LAST,
+                         CASE priority
+                             WHEN 'HIGH' THEN 0
+                             WHEN 'NORMAL' THEN 1
+                             WHEN 'LOW' THEN 2
+                         END,
+                         received_at,
+                         event_id
                 LIMIT 100
-                """, String.class);
+                """, (row, rowNumber) -> new ReadyOrder(
+                row.getString("event_id"),
+                row.getString("priority")), agingSeconds);
     }
 
     public void markPublished(String eventId) {

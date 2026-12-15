@@ -10,10 +10,33 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "eventflow", "-d", "eventflow"]
+      test: [ "CMD", "pg_isready", "-h", "127.0.0.1", "-U", "eventflow", "-d", "eventflow" ]
       interval: 5s
       timeout: 3s
       retries: 12
+
+  # promotheus dashboard configurations 
+  prometheus:
+    image: prom/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+     # Mounts your local Prometheus config file into the container
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+     # Persists collected metrics data across container restarts
+      - prometheus_data:/prometheus
+
+  grafana:
+     # Official Grafana image
+    image: grafana/grafana 
+    # Maps host port 3000 to Grafana's default web UI port
+    ports:
+      - "127.0.0.1:3000:3000"
+     # Persists dashboards, data sources, and settings across restarts
+    volumes:
+      - grafana_data:/var/lib/grafana
 
   rabbitmq:
     image: rabbitmq:4.4.1-management
@@ -27,12 +50,19 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "check_running" ]
+    # Runs the check every 10 seconds 
       interval: 10s
+    # Fails the check if it takes longer than 5 seconds to respond
       timeout: 5s
-      start_period: 20s
+    # Gives RabbitMQ 20 seconds to boot before failed checks count toward retries
+      start_period: 20s  
+    # Gives RabbitMQ 20 seconds to boot before failed checks count toward retries
       retries: 12
 
+# Docker-managed named volumes for persistent storage across container rebuilds
 volumes:
   postgres_data:
   rabbitmq_data:
+  prometheus_data:
+  grafana_data:

@@ -31,8 +31,11 @@ public class RabbitMQConfig {
 
     @Bean
     Queue orderQueue() {
-        return QueueBuilder.durable(QUEUE).maxLength(1000)
-                .overflow(QueueBuilder.Overflow.rejectPublish).build();
+        return QueueBuilder.durable(QUEUE)
+                .maxLength(1000)
+                .maxPriority(2)
+                .overflow(QueueBuilder.Overflow.rejectPublish)
+                .build();
     }
 
     @Bean

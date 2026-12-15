@@ -11,6 +11,10 @@ import com.eventflow.dto.InboxEvent;
 import com.eventflow.repository.EventInboxRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,6 +33,15 @@ class OrderDeliveryTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AmqpAdmin amqpAdmin;
+
+    @Autowired
+    private Queue orderQueue;
+
+    @Autowired
+    private RabbitTemplate rabbit;
 
     @Test
     void deliversCommittedOrderAndIgnoresRedelivery() throws InterruptedException {
@@ -58,5 +71,34 @@ class OrderDeliveryTest {
                 SELECT EXISTS (SELECT 1 FROM event_inbox
                     WHERE event_id = ? AND published_at IS NOT NULL AND status = 'COMPLETED')
                 """, Boolean.class, id));
+    }
+
+    @Test
+    void deliversHighPriorityBeforeEarlierLowPriority() throws Exception {
+        String queueName = "priority-test-" + UUID.randomUUID();
+        amqpAdmin.declareQueue(
+                new Queue(queueName, true, false, false, orderQueue.getArguments()));
+
+        try {
+            publishAndConfirm(queueName, "low", 0);
+            publishAndConfirm(queueName, "high", 2);
+
+            assertEquals("high", rabbit.receiveAndConvert(queueName, 5_000));
+            assertEquals("low", rabbit.receiveAndConvert(queueName, 5_000));
+        } finally {
+            amqpAdmin.deleteQueue(queueName);
+        }
+    }
+
+    private void publishAndConfirm(String queueName, String body, int priority)
+            throws Exception {
+        var correlation = new CorrelationData();
+        rabbit.convertAndSend("", queueName, body, message -> {
+            message.getMessageProperties().setPriority(priority);
+            return message;
+        }, correlation);
+
+        assertTrue(correlation.getFuture().get(5, TimeUnit.SECONDS).ack());
+        assertEquals(null, correlation.getReturned());
     }
 }

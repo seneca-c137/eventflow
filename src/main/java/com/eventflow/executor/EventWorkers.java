@@ -5,7 +5,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-import com.eventflow.queue.ReadyEventQueue;
+import com.eventflow.queue.EventQueue;
 
 public final class EventWorkers implements AutoCloseable {
 
@@ -13,7 +13,7 @@ public final class EventWorkers implements AutoCloseable {
 
     private final ExecutorService executor;
 
-    public EventWorkers(int workerCount, ReadyEventQueue queue, Consumer<String> processor) {
+    public EventWorkers(int workerCount, EventQueue queue, Consumer<String> processor) {
         Objects.requireNonNull(queue, "queue");
         Objects.requireNonNull(processor, "processor");
 
@@ -25,7 +25,7 @@ public final class EventWorkers implements AutoCloseable {
         }
     }
 
-    private static void runWorker(ReadyEventQueue queue, Consumer<String> processor) {
+    private static void runWorker(EventQueue queue, Consumer<String> processor) {
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 String eventId = queue.take();

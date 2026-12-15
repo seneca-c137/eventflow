@@ -22,6 +22,10 @@ target/
 *.iml
 *.ipr
 
+.serena/
+/performance/
+*.log
+
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/

@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.eventflow.executor.EventWorkers;
 import com.eventflow.queue.ReadyEventQueue;
+import com.eventflow.queue.ReadyEventQueue.Implementation;
 
 public class WorkerSmokeTest {
 
@@ -13,8 +14,16 @@ public class WorkerSmokeTest {
     private static String location;
 
     public static void main(String[] args) throws InterruptedException {
+        for (Implementation implementation : Implementation.values()) {
+            System.out.printf("%n=== %s FIFO ===%n", implementation);
+            checkQueueAndWorkers(implementation);
+        }
+        System.out.printf("%n  Worker checks    %d passed%n", passed);
+    }
+
+    private static void checkQueueAndWorkers(Implementation implementation) throws InterruptedException {
         section("FIFO queue", "Capacity 2. Taking A frees one slot for C.", "ReadyEventQueue.offer() and take()");
-        var queue = new ReadyEventQueue(2);
+        var queue = new ReadyEventQueue(2, implementation);
         check("offer A", true, queue.offer("A"));
         check("offer B", true, queue.offer("B"));
         check("offer C while full", false, queue.offer("C"));
@@ -27,7 +36,7 @@ public class WorkerSmokeTest {
         var singleThreads = ConcurrentHashMap.<Thread>newKeySet();
         var ordered = new CopyOnWriteArrayList<String>();
         var finished = new CountDownLatch(3);
-        var singleQueue = new ReadyEventQueue(3);
+        var singleQueue = new ReadyEventQueue(3, implementation);
         try (var workers = new EventWorkers(1, singleQueue, id -> {
             ordered.add(id);
             singleThreads.add(Thread.currentThread());
@@ -42,7 +51,7 @@ public class WorkerSmokeTest {
         }
 
         section("Two workers", "Both must start before either can finish.", "EventWorkers constructor and runWorker()");
-        var parallelQueue = new ReadyEventQueue(2);
+        var parallelQueue = new ReadyEventQueue(2, implementation);
         var started = new CountDownLatch(2);
         var release = new CountDownLatch(1);
         var completed = new CountDownLatch(2);
@@ -77,7 +86,6 @@ public class WorkerSmokeTest {
         section("Shutdown", "Each worker has 2 seconds to exit after close().", "EventWorkers.close()");
         checkStopped(singleThreads);
         checkStopped(threads);
-        System.out.printf("%n  Worker checks    %d passed%n", passed);
     }
 
     private static void checkStopped(java.util.Set<Thread> threads) throws InterruptedException {
