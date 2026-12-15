@@ -14,7 +14,7 @@ export SPRING_DATASOURCE_PASSWORD=eventflow_local
 ./mvnw spring-boot:run
 ```
 
-On startup, Flyway adds publication tracking and the `order_outcome` table. **Existing eligible PENDING orders will be processed.** The publisher checks the inbox every 500 ms, sends up to 100 IDs per pass, and marks each publication after RabbitMQ confirms routing. A failed publication stays eligible for the next pass.
+On startup, Flyway adds publication tracking and the `order_outcome` table. **Existing eligible PENDING orders will be processed.** The publisher waits 100 ms after each inbox poll, sends up to 100 IDs per pass, and marks each publication after RabbitMQ confirms routing. A failed publication stays eligible for the next pass.
 
 Open [RabbitMQ management](http://127.0.0.1:15672/) with the local Compose credentials above. Look for the durable direct exchange `eventflow.exchange`, routing key `order.created`, and durable queue `eventflow.order.queue`. The queue rejects new publications at 1,000 ready messages. The inbox can continue to grow while delivery is blocked.
 
