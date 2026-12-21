@@ -23,6 +23,8 @@ class OrderDeliveryRepositoryTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    // Dispatch skips future events and orders ready events by priority, then
+    // arrival.
     @Test
     void selectsReadyEventsByPriorityThenArrivalTime() {
         String prefix = "dispatch-test-" + UUID.randomUUID() + "-";
@@ -43,6 +45,7 @@ class OrderDeliveryRepositoryTest {
                 selected);
     }
 
+    // An overdue LOW event gets a slot ahead of 100 fresh HIGH events.
     @Test
     void includesOverdueLowPriorityEventWhenHighPriorityFillsBatch() {
         String prefix = "aging-test-" + UUID.randomUUID() + "-";
@@ -73,6 +76,33 @@ class OrderDeliveryRepositoryTest {
                 )
                 VALUES (?, 'ORDER_CREATED', 'test-user', ?, ?, ?, ?, '{}'::jsonb, ?)
                 """, id, receivedAt, receivedAt, availableAt, priority, "a".repeat(64));
+    }
+
+    @Test
+    void measuresTheEntireEligibleBacklogByPriority() {
+        var now = jdbc.queryForObject(
+                "SELECT CURRENT_TIMESTAMP",
+                (row, rowNumber) -> row.getObject(1, OffsetDateTime.class));
+
+        for (var backlog : repository.readyBacklog()) {
+            assertEquals(0, backlog.count());
+            assertEquals(0.0, backlog.oldestReadyAgeSeconds(), 0.001);
+        }
+
+        insert("metrics-low", "LOW", now.minusMinutes(10), now.minusMinutes(2));
+        insert("metrics-future", "NORMAL", now, now.plusHours(1));
+        insert("metrics-published", "NORMAL", now.minusMinutes(5), null);
+        repository.markPublished("metrics-published");
+
+        for (int index = 0; index < 101; index++) {
+            insert("metrics-high-" + index, "HIGH", now.minusSeconds(30), null);
+        }
+
+        var backlog = repository.readyBacklog();
+        assertEquals(List.of(
+                new OrderDeliveryRepository.ReadyBacklog("HIGH", 101, 30.0),
+                new OrderDeliveryRepository.ReadyBacklog("NORMAL", 0, 0.0),
+                new OrderDeliveryRepository.ReadyBacklog("LOW", 1, 120.0)), backlog);
     }
 
 }

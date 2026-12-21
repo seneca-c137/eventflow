@@ -43,6 +43,7 @@ class OrderDeliveryTest {
     @Autowired
     private RabbitTemplate rabbit;
 
+    // A committed order completes through RabbitMQ and retains one outcome on redelivery.
     @Test
     void deliversCommittedOrderAndIgnoresRedelivery() throws InterruptedException {
         String id = "delivery-" + UUID.randomUUID();
@@ -73,6 +74,7 @@ class OrderDeliveryTest {
                 """, Boolean.class, id));
     }
 
+    // RabbitMQ delivers a waiting high-priority message ahead of an earlier low-priority one.
     @Test
     void deliversHighPriorityBeforeEarlierLowPriority() throws Exception {
         String queueName = "priority-test-" + UUID.randomUUID();

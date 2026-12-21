@@ -28,6 +28,7 @@ class EventControllerTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    // Equivalent retries return the stored status, while changed content returns 409.
     @Test
     void admitsAnEventAndReportsItsStoredStatusAcrossRetries() throws Exception {
         String eventId = "http-test-" + UUID.randomUUID();
@@ -82,6 +83,7 @@ class EventControllerTest {
                 .andExpect(jsonPath("$.status").value("PROCESSING"));
     }
 
+    // The API returns 400 for a fractional amount in minor units.
     @Test
     void rejectsAFractionalOrderAmount() throws Exception {
         mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON).content("""

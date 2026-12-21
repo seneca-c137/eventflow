@@ -11,6 +11,7 @@ import com.eventflow.dto.SubmitEventRequest.Priority;
 @Timeout(5)
 class PriorityEventQueueTest {
 
+    // The queue serves HIGH, NORMAL, then LOW.
     @Test
     void shouldProcessHigherPriorityFirst()
             throws InterruptedException {
@@ -26,6 +27,7 @@ class PriorityEventQueueTest {
         assertEquals("ORD-101", queue.take());
     }
 
+    // Events with equal priority leave in arrival order.
     @Test
     void shouldMaintainFifoForSamePriority()
             throws InterruptedException {
@@ -41,6 +43,7 @@ class PriorityEventQueueTest {
         assertEquals("ORD-103", queue.take());
     }
 
+    // A full queue rejects even a high-priority event.
     @Test
     void shouldRejectWhenQueueIsFull() {
 
@@ -54,6 +57,7 @@ class PriorityEventQueueTest {
         assertEquals(2, queue.size());
     }
 
+    // Taking an event frees a slot for the next offer.
     @Test
     void shouldAcceptAfterRemovingEvent()
             throws InterruptedException {
@@ -68,6 +72,7 @@ class PriorityEventQueueTest {
         assertEquals(1, queue.size());
     }
 
+    // A new queue contains zero events.
     @Test
     void shouldInitiallyBeEmpty() {
 
@@ -76,6 +81,7 @@ class PriorityEventQueueTest {
         assertEquals(0, queue.size());
     }
 
+    // Queue capacity must be positive.
     @Test
     void shouldRejectInvalidCapacity() {
 
@@ -90,6 +96,7 @@ class PriorityEventQueueTest {
         );
     }
 
+    // Every queued event needs an ID.
     @Test
     void shouldRejectNullEventId() {
 
@@ -101,6 +108,7 @@ class PriorityEventQueueTest {
         );
     }
 
+    // An explicit priority must have a value.
     @Test
     void shouldRejectNullPriority() {
 

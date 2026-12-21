@@ -30,6 +30,7 @@ class EventInboxRepositoryTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    // Concurrent identical submissions share one row, and changed content conflicts.
     @Test
     void admitsOneRowForConcurrentRetriesAndRejectsChangedContent() throws Exception {
         String eventId = "test-" + UUID.randomUUID();
