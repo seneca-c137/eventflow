@@ -78,4 +78,34 @@ public class OrderDeliveryRepository {
                 """, eventId);
         jdbc.update("UPDATE event_inbox SET status = 'COMPLETED' WHERE event_id = ?", eventId);
     }
+
+    public record ReadyBacklog(String priority, long count, double oldestReadyAgeSeconds) {
+    }
+
+    public List<ReadyBacklog> readyBacklog() {
+        return jdbc.query("""
+                WITH ready_by_priority AS (
+                    SELECT priority,
+                           COUNT(*) AS ready_count,
+                           MIN(GREATEST(received_at, available_at)) AS oldest_ready_since
+                    FROM event_inbox
+                    WHERE event_type = 'ORDER_CREATED'
+                      AND status = 'PENDING'
+                      AND published_at IS NULL
+                      AND (available_at IS NULL OR available_at <= CURRENT_TIMESTAMP)
+                    GROUP BY priority
+                )
+                SELECT priorities.priority,
+                       COALESCE(ready.ready_count, 0) AS ready_count,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - ready.oldest_ready_since),
+                           0
+                       ) AS oldest_ready_age_seconds
+                FROM (VALUES ('HIGH'), ('NORMAL'), ('LOW')) AS priorities(priority)
+                LEFT JOIN ready_by_priority ready ON ready.priority = priorities.priority
+                """, (row, rowNumber) -> new ReadyBacklog(
+                row.getString("priority"),
+                row.getLong("ready_count"),
+                row.getDouble("oldest_ready_age_seconds")));
+    }
 }
