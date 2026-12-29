@@ -4,6 +4,7 @@ import com.eventflow.messaging.EventConsumer;
 import com.eventflow.messaging.EventPublisher;
 import com.eventflow.processor.EventProcessor;
 import com.eventflow.repository.OrderDeliveryRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
@@ -23,6 +24,13 @@ public class RabbitMQConfig {
     public static final String EXCHANGE = "eventflow.exchange";
     public static final String QUEUE = "eventflow.order.queue";
     public static final String ROUTING_KEY = "order.created";
+
+    public static final String DEAD_LETTER_QUEUE = "eventflow.order.dlq";
+
+    @Bean
+    Queue deadLetterQueue() {
+        return QueueBuilder.durable(DEAD_LETTER_QUEUE).build();
+    }
 
     @Bean
     DirectExchange orderExchange() {
@@ -44,8 +52,8 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    EventPublisher eventPublisher(RabbitTemplate rabbit, OrderDeliveryRepository orders) {
-        return new EventPublisher(rabbit, orders);
+    EventPublisher eventPublisher(RabbitTemplate rabbit, OrderDeliveryRepository orders, MeterRegistry registry) {
+        return new EventPublisher(rabbit, orders, registry.timer("eventflow.publish.confirm"));
     }
 
     @Bean
